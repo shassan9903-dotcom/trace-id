@@ -1,0 +1,6 @@
+node_modules/
+data.db
+.env
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
