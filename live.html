@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TRACE//ID – Live Calls</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#020804;color:#00ff7f;font:15px/1.5 "Courier New",ui-monospace,monospace;padding:max(16px,env(safe-area-inset-top)) 16px 16px}
+.wrap{max-width:720px;margin:0 auto}
+h1{letter-spacing:2px;text-shadow:0 0 10px #00ff7f;font-size:24px;margin:8px 0}
+.box{border:1px solid #0a7a45;background:rgba(0,20,10,.8);padding:14px;margin-bottom:14px}
+input,button{font:inherit;padding:10px;background:#000;color:#00ff7f;border:1px solid #00ff7f}
+button{background:#00ff7f;color:#000;font-weight:700;cursor:pointer}
+#now{font-size:22px;min-height:90px}
+.k{color:#0a7a45}.bad{color:#ff4d4d}
+.item{border-bottom:1px dashed #0a7a45;padding:6px 0}
+input:focus-visible,button:focus-visible{outline:2px solid #ffc400;outline-offset:2px}
+.ring{animation:r 1s ease-in-out 3}
+@keyframes r{50%{box-shadow:0 0 25px #00ff7f}}
+@media (prefers-reduced-motion:reduce){.ring{animation:none}}
+</style></head>
+<body><div class="wrap">
+<h1>TRACE//ID LIVE</h1>
+<div class="box" id="login">
+  <form id="f"><input type="password" id="key" placeholder="Access key" autocomplete="current-password" aria-label="Access key"> <button>CONNECT</button></form>
+</div>
+<div class="box"><div id="now" role="status" aria-live="assertive"><span class="k">&gt; waiting for incoming calls...</span></div></div>
+<div class="box"><div class="k">recent calls</div><div id="log"></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function label(e){return e.names.length?e.names[0].name:'Unknown caller'}
+function show(e){
+  const n=$('now');n.textContent='';
+  const a=document.createElement('div');a.textContent=label(e);
+  const b=document.createElement('div');b.textContent=e.number;b.className='k';
+  n.append(a,b);
+  if(e.spam){const s=document.createElement('div');s.className='bad';s.textContent='SPAM REPORTS: '+e.spam;n.append(s)}
+  n.parentNode.classList.remove('ring');void n.offsetWidth;n.parentNode.classList.add('ring');
+  const d=document.createElement('div');d.className='item';
+  d.textContent=new Date(e.time).toLocaleTimeString()+'  '+label(e)+'  '+e.number+(e.spam?'  [SPAM]':'');
+  $('log').prepend(d);
+  document.title='☎ '+label(e);
+}
+$('f').onsubmit=ev=>{
+  ev.preventDefault();
+  const es=new EventSource('/api/live?key='+encodeURIComponent($('key').value));
+  es.onopen=()=>{$('login').hidden=true};
+  es.onmessage=m=>show(JSON.parse(m.data));
+  es.onerror=()=>{if(es.readyState===2)alert('Wrong key or server offline');};
+};
+</script></body></html>

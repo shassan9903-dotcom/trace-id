@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TRACE//ID – Caller Lookup</title>
+<style>
+:root{--g:#00ff7f;--gd:#0a7a45;--bg:#020804;--red:#ff4d4d;--amb:#ffc400;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--g);font:15px/1.5 "Courier New",ui-monospace,monospace;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+#rain{position:fixed;inset:0;z-index:0;opacity:.18}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+.wrap{position:relative;z-index:2;max-width:760px;margin:0 auto}
+h1{font-size:26px;margin:8px 0 2px;letter-spacing:2px;text-shadow:0 0 10px var(--g)}
+.tag{color:var(--gd);margin:0 0 18px}
+.box{border:1px solid var(--gd);background:rgba(0,20,10,.8);padding:14px;margin-bottom:16px;box-shadow:0 0 18px rgba(0,255,127,.08)}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+input[type=text],input[type=tel]{flex:1;min-width:180px;background:#000;border:1px solid var(--g);color:var(--g);padding:10px;font:inherit}
+button{background:var(--g);color:#000;border:0;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+button.alt{background:transparent;color:var(--g);border:1px solid var(--g)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+#out{min-height:140px;white-space:pre-wrap;word-break:break-word}
+.k{color:var(--gd)}.e{color:var(--red)}.w{color:var(--amb)}
+.cur::after{content:"█";animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+label.c{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:10px 0;color:var(--gd)}
+details summary{cursor:pointer;margin-bottom:10px}
+.small{font-size:12px;color:var(--gd)}
+@media (prefers-reduced-motion:reduce){.cur::after{animation:none}}
+</style></head>
+<body>
+<canvas id="rain" aria-hidden="true"></canvas>
+<div class="wrap">
+  <h1>TRACE//ID</h1>
+  <p class="tag">root@trace:~$ unknown caller lookup terminal</p>
+
+  <div class="box">
+    <form id="f" class="bar">
+      <input type="tel" id="num" placeholder="+923001234567" autocomplete="off" aria-label="Phone number" required>
+      <button id="go">SCAN</button>
+    </form>
+  </div>
+
+  <div class="box"><div id="out" class="cur" role="status" aria-live="polite">&gt; waiting for target number_</div>
+    <button class="alt" id="sp" hidden style="margin-top:10px">REPORT AS SPAM</button></div>
+
+  <div class="box">
+    <details>
+      <summary>[+] add a name to the community registry</summary>
+      <form id="c">
+        <div class="bar">
+          <input type="tel" id="cn" placeholder="+923001234567" required aria-label="Number">
+          <input type="text" id="nm" placeholder="Name" maxlength="40" required aria-label="Name">
+        </div>
+        <label class="c"><input type="checkbox" id="ok"> This is my own number, or the owner allowed me to list it.</label>
+        <button class="alt">SUBMIT</button>
+        <p class="small" id="cmsg"></p>
+      </form>
+    </details>
+  </div>
+  <div class="box">
+    <details>
+      <summary>[+] import my contacts (CSV / VCF)</summary>
+      <p class="small">Upload a contacts file exported from your phone. Only names and numbers are stored, and the number owners can opt out anytime.</p>
+      <input type="file" id="file" accept=".csv,.vcf,text/csv,text/vcard" aria-label="Contacts file">
+      <label class="c"><input type="checkbox" id="iok"> I agree to share these names and numbers with the community registry.</label>
+      <button class="alt" id="imp">IMPORT</button>
+      <p class="small" id="imsg"></p>
+    </details>
+  </div>
+
+  <div class="box">
+    <details>
+      <summary>[+] remove my number (opt-out)</summary>
+      <div class="bar">
+        <input type="tel" id="on" placeholder="+923001234567" aria-label="Your number">
+        <button class="alt" id="osend">SEND CODE</button>
+      </div>
+      <div class="bar" style="margin-top:8px">
+        <input type="text" id="ocode" placeholder="SMS code" inputmode="numeric" aria-label="SMS code">
+        <button class="alt" id="oconf">CONFIRM</button>
+      </div>
+      <p class="small" id="omsg"></p>
+    </details>
+  </div>
+  <p class="small">Names shown come only from the community registry and optional paid APIs. Number owners can request removal. <a href="/privacy.html" style="color:#ffc400">Privacy policy</a></p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), out=$('out');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+async function print(parts){ // parts: [text, className]
+  out.classList.remove('cur'); out.textContent='';
+  for(const [t,c] of parts){
+    const s=document.createElement('span'); if(c) s.className=c; out.appendChild(s);
+    if(reduce){ s.textContent=t; continue; }
+    for(const ch of t){ s.textContent+=ch; if(ch!==' ') await sleep(6); }
+  }
+  out.classList.add('cur');
+}
+const row=(k,v)=>[[`${k.padEnd(14)}: `,'k'],[`${v==null||v===''?'unknown':v}\n`,'']];
+
+$('f').onsubmit=async e=>{
+  e.preventDefault(); const b=$('go'); b.disabled=true;
+  await print([['> initializing scan...\n> querying databases...\n','k']]);
+  try{
+    const r=await fetch('/api/lookup?number='+encodeURIComponent($('num').value.trim()));
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error||'Request failed');
+    const names=d.community_names.map(n=>`${n.name} (${n.votes})`).join(', ');
+    const top=d.registry_name||(d.community_names[0]&&d.community_names[0].name);
+    await print([
+      ['> TARGET LOCATED\n\n','w'],
+      ...row('NAME', top||'not found'),
+      ...row('NUMBER', d.international),
+      ...row('COUNTRY', d.country),
+      ...row('LINE TYPE', d.line_type),
+      ...row('CARRIER', d.carrier),
+      ...row('LOCATION', d.location),
+      ...row('OTHER NAMES', names),
+      ...(d.spam_reports?[['SPAM REPORTS  : ','k'],[d.spam_reports+'  [!] likely spam\n','e']]:[]),
+      ['\n'+(top?'> match found in registry':'> no name on record. add one below if you know the owner.'),'k']
+    ]);
+  }catch(err){ await print([['> ERROR: '+err.message,'e']]); }
+  window.lastNum=$('num').value.trim();$('sp').hidden=false;b.disabled=false;
+};
+
+$('c').onsubmit=async e=>{
+  e.preventDefault(); const m=$('cmsg');
+  const r=await fetch('/api/contribute',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({number:$('cn').value.trim(),name:$('nm').value.trim(),consent:$('ok').checked})});
+  const d=await r.json(); m.textContent=r.ok?'> saved. thanks.':'> '+(d.error||'failed');
+  if(r.ok) $('nm').value='';
+};
+
+
+async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return [r.ok,await r.json().catch(()=>({}))]}
+
+$('sp').onclick=async()=>{const [ok,d]=await post('/api/spam',{number:window.lastNum});$('sp').textContent=ok?'REPORTED. THANKS':(d.error||'FAILED')};
+
+function parseVcf(t){const o=[];t.split(/BEGIN:VCARD/i).forEach(c=>{
+  const fn=(c.match(/^FN[^:]*:(.+)$/im)||[])[1];const tels=[...c.matchAll(/^TEL[^:]*:(.+)$/gim)].map(m=>m[1].trim());
+  if(fn)tels.forEach(n=>o.push({name:fn.trim(),number:n}))});return o}
+function parseCsv(t){const o=[];t.split(/\r?\n/).forEach(l=>{
+  const f=l.split(/[,;]/).map(x=>x.replace(/^"|"$/g,'').trim());
+  const n=f.find(x=>/^\+?[\d\s()-]{7,}$/.test(x));const name=f.find(x=>x&&x!==n&&!/^\+?[\d\s()-]{7,}$/.test(x));
+  if(n&&name)o.push({name,number:n})});return o}
+
+$('imp').onclick=async()=>{
+  const m=$('imsg'),f=$('file').files[0];
+  if(!f)return m.textContent='> choose a file first';
+  if(!$('iok').checked)return m.textContent='> consent required';
+  const t=await f.text();const list=/\.vcf$/i.test(f.name)?parseVcf(t):parseCsv(t);
+  if(!list.length)return m.textContent='> no contacts found in file';
+  m.textContent='> uploading '+Math.min(list.length,3000)+' contacts...';
+  const [ok,d]=await post('/api/import',{contacts:list,consent:true});
+  m.textContent=ok?`> done. ${d.added} of ${d.received} added.`:'> '+(d.error||'failed');
+};
+
+$('osend').onclick=async()=>{const [ok,d]=await post('/api/optout/start',{number:$('on').value.trim()});$('omsg').textContent=ok&&d.ok?'> code sent by SMS':'> '+(d.error||'could not send code')};
+$('oconf').onclick=async()=>{const [ok,d]=await post('/api/optout/confirm',{number:$('on').value.trim(),code:$('ocode').value.trim()});$('omsg').textContent=ok?'> done. your number is removed and blocked.':'> '+(d.error||'failed')};
+
+// matrix rain
+const cv=$('rain'),cx=cv.getContext('2d');let cols,drops;
+function size(){cv.width=innerWidth;cv.height=innerHeight;cols=Math.floor(cv.width/16);drops=Array(cols).fill(1)}
+size();addEventListener('resize',size);
+if(!reduce) setInterval(()=>{
+  cx.fillStyle='rgba(2,8,4,.15)';cx.fillRect(0,0,cv.width,cv.height);
+  cx.fillStyle='#00ff7f';cx.font='14px monospace';
+  drops.forEach((y,i)=>{cx.fillText(Math.random()<.5?'0':'1',i*16,y*16);
+    if(y*16>cv.height&&Math.random()>.975)drops[i]=0;drops[i]++});
+},60);
+</script>
+</body></html>
